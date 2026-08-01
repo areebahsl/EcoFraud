@@ -118,7 +118,10 @@ class AgentEvidence:
 class IEEECISDataset:
     """Load IEEE-CIS dataset with graph features"""
     
-    def __init__(self, data_dir: str = "C:\EcoFraud\ieee-fraud-detection"):
+    def __init__(self, data_dir: str = None):
+        if data_dir is None:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            data_dir = os.path.join(base_dir, "ieee-fraud-detection")
         self.data_dir = data_dir
         self.transactions = None
         self.identity = None
@@ -562,7 +565,12 @@ class LightGBMBaseline:
     def predict(self, transaction: Dict) -> Dict:
         """Predict with LightGBM"""
         if self.model is None:
-            return {'action': 'REVIEW', 'risk_score': 0.5, 'method': 'baseline_unavailable'}
+            return {
+                'action': 'REVIEW',
+                'risk_score': 0.5,
+                'method': 'baseline_unavailable',
+                'latency_ms': 0.0
+            }
         
         start = time.time()
         
@@ -723,7 +731,12 @@ class CompleteLLMNativeEcoFraud:
     def predict_baseline(self, transaction: Dict) -> Dict:
         """Predict using LightGBM baseline"""
         if self.baseline is None or self.baseline.model is None:
-            return {'action': 'REVIEW', 'risk_score': 0.5, 'method': 'baseline_unavailable'}
+            return {
+                'action': 'REVIEW',
+                'risk_score': 0.5,
+                'method': 'baseline_unavailable',
+                'latency_ms': 0.0
+            }
         
         decision = self.baseline.predict(transaction)
         decision['transaction_id'] = transaction.get('TransactionID', 'unknown')
@@ -768,7 +781,7 @@ class CompleteLLMNativeEcoFraud:
 # DEMO
 # =============================================================================
 
-if __name__ == "__main__":
+def run_demo():
     print("\n" + "="*80)
     print("🚀 COMPLETE KDD-READY LLM-NATIVE ECOFRAUD DEMO")
     print("Multi-Agent + Auction + Graph + Baseline")
@@ -1123,3 +1136,7 @@ Output JSON:
             'fraud_confidence': fraud_confidence,
             'decisioner_latency_ms': latency,
         }
+
+
+if __name__ == "__main__":
+    run_demo()

@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.cpython-*.pyc
+.Python
+
+.streamlit/
+.ollama-server.log
+.ollama-server.err.log
+
+artifacts/
+.DS_Store
+.idea/
+ieee-fraud-detection/*.csv
