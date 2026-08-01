@@ -97,6 +97,9 @@ You can also run the PowerShell script directly:
 .\bootstrap_and_run.ps1
 ```
 
+```powershell 2
+powershell -ExecutionPolicy Bypass -File .\bootstrap_and_run.ps1
+```
 After startup, open:
 
 ```text
