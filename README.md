@@ -1,822 +1,254 @@
-# EcoFraud Multi-Agent Fraud Detection Demo
+# EcoFraud — Sanity Checks for Agent-Level Attribution
 
-EcoFraud is a local fraud detection simulation built around the IEEE-CIS Fraud Detection dataset. It demonstrates how multiple specialist agents can review the same transaction, produce independent evidence, coordinate through an auction-style decision process, and then generate a final decision with an explanation.
+Research software accompanying **“Sanity Checks for Agent-Level Attribution in Multi-Agent LLM Fusion”**, by Areebah Shakeel, Ahmad Alomari, Mariofanna Milanova, and Abdurrahman Elfikky.
 
-The project includes both a console demo and a Streamlit user interface. The Streamlit interface is the recommended way to run the demo because it shows the full sequence visually: transaction selection, analysis timeline, agent evidence, risk breakdown, auction coordination, runtime logs, and final decision.
+EcoFraud provides dataset adapters, local view-specific LLM collection, cached replay, and an attribution audit for four fraud dataset families. Its research workflow implements confidence-weighted fusion, explicit coalition games, exact four-agent Shapley values, and leave-one-out influence. A separate Streamlit application retains the earlier auction demonstration.
 
-This project is intended for research, education, and demonstration. It is not a production fraud prevention system and should not be used as the only source for real financial, compliance, or security decisions.
+**Artifact status:** the commands below run the implemented workflow. Manuscript result tables are **not reproduced or bundled** here. Fresh LLM collection, verification of experimental protocols, and the pending checks below are required before treating this repository as a validated reproduction of the paper. An offline smoke run verifies software plumbing; it supplies no empirical LLM results.
 
-## Workflow Overview
+## Architecture
 
-The full demo workflow starts with the local dataset and ends with an explainable fraud decision. The Streamlit UI controls the user interaction, while the core Python engine loads data, enriches the selected transaction, runs the agents, coordinates the auction, and returns the final result.
+![EcoFraud attribution audit architecture](docs/workflow-diagram.svg)
 
-![EcoFraud workflow diagram](docs/workflow-diagram.svg)
+*Figure 1. Dataset-specific adapters expose label-free views to four agents. Their cached outputs support fusion, coalition games, exact attribution, and replay-based diagnostics. Missing evidence produces explicit abstention. The diagram describes the research CLI; the auction UI follows the legacy workflow.*
 
-Reading the diagram from top to bottom:
+## Installation
 
-1. The user starts in the Streamlit UI.
-2. The app loads the IEEE-CIS data and optional identity file.
-3. The selected transaction is enriched with graph features.
-4. The four specialist agents run one after another.
-5. The auction coordinator combines the agent bids and votes.
-6. The decisioner produces the final explanation.
-7. The UI renders the timeline, evidence, risk breakdown, auction details, logs, and final decision.
-
-## What The Demo Shows
-
-The demo answers one main question:
-
-> Given a transaction record, how would a group of fraud analysis agents reason about it, and how would their evidence combine into a final decision?
-
-The system follows this sequence:
-
-1. Load a sample from the IEEE-CIS transaction data.
-2. Let the user choose one transaction or multiple transactions.
-3. Add simple graph-style card risk features to the selected transaction.
-4. Run specialist agents one by one.
-5. Combine the agent bids and votes through the auction coordinator.
-6. Run the final decisioner after the auction.
-7. Show the final action: `APPROVE`, `REVIEW`, or `DECLINE`.
-
-The auction and final decision always happen last because they depend on the evidence produced by the specialist agents.
-
-## Project Files
-
-| File or folder | Purpose |
-| --- | --- |
-| `streamlit_app.py` | Main modern UI demo. This is the recommended entry point. |
-| `LLM_NATIVE_KDD_READY_COMPLETE.py` | Core fraud detection engine, dataset loader, agents, auction coordinator, and console demo. |
-| `demo_presentation.py` | Supporting presentation/demo script. |
-| `requirements.txt` | Python dependencies required by the project. |
-| `bootstrap_and_run.sh` | First-run setup and launch script for macOS and Linux. |
-| `bootstrap_and_run.ps1` | First-run setup and launch script for Windows PowerShell. |
-| `bootstrap_and_run.bat` | Windows launcher that runs the PowerShell setup script. |
-| `ieee-fraud-detection/` | Local dataset folder. |
-| `artifacts/` | Generated graph feature cache. This is created automatically. |
-
-## System Requirements
-
-The app needs:
-
-- Python 3.9 or newer.
-- Ollama for local LLM inference.
-- The `llama3.2` Ollama model.
-- Python packages from `requirements.txt`.
-- The IEEE-CIS data files in `ieee-fraud-detection/`.
-
-The bootstrap scripts are designed to check and configure these pieces for the user.
-
-## Quick Start
-
-### macOS or Linux
-
-From the project folder:
-
-```bash
-./bootstrap_and_run.sh
-```
-
-If the terminal says the file is not executable, run this once:
-
-```bash
-chmod +x bootstrap_and_run.sh
-./bootstrap_and_run.sh
-```
-
-### Windows
-
-From the project folder, run:
-
-```bat
-bootstrap_and_run.bat
-```
-
-You can also run the PowerShell script directly:
-
-```powershell
-.\bootstrap_and_run.ps1
-```
-
-```powershell 2
-powershell -ExecutionPolicy Bypass -File .\bootstrap_and_run.ps1
-```
-After startup, open:
-
-```text
-http://localhost:8501
-```
-
-## What The Bootstrap Script Does
-
-The first-run script is designed for users who do not want to configure the project manually.
-
-It checks:
-
-- Whether Python is installed.
-- Whether the Python version is new enough.
-- Whether a virtual environment exists.
-- Whether all Python dependencies are installed.
-- Whether the required dataset file exists.
-- Whether Ollama is installed.
-- Whether the Ollama service is running.
-- Whether the `llama3.2` model is available.
-- Whether Streamlit can launch the UI.
-
-Then it starts the app.
-
-The script may download Python, Python packages, Ollama, and the Ollama model when they are missing. That requires internet access on the first run.
-
-## Manual Setup
-
-Use this option if you prefer to run each setup step yourself.
-
-### 1. Create a virtual environment
-
-macOS/Linux:
+Use Python **3.10 or later**. From the repository root:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-```
-
-Windows:
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### 2. Install Python dependencies
-
-```bash
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-```
-
-### 3. Start Ollama
-
-Install Ollama from:
-
-```text
-https://ollama.com
-```
-
-Then start the Ollama service and pull the model:
-
-```bash
-ollama serve
-ollama pull llama3.2
-```
-
-If `ollama serve` is already running, keep it running and use another terminal for the next command.
-
-### 4. Run the Streamlit UI
-
-```bash
-streamlit run streamlit_app.py
-```
-
-Open:
-
-```text
-http://localhost:8501
-```
-
-### 5. Run the console demo
-
-The original console demo is still available:
-
-```bash
-python LLM_NATIVE_KDD_READY_COMPLETE.py
-```
-
-The Streamlit app is recommended for presentation because it gives users a clearer walkthrough of the process.
-
-## Stopping The App
-
-In the terminal where Streamlit is running, press:
-
-```text
-Ctrl+C
-```
-
-If `http://localhost:8501` is still available after that, another Streamlit process is still running.
-
-On macOS or Linux, you can check for Streamlit processes:
-
-```bash
-ps aux | grep streamlit
-```
-
-On Windows, check Task Manager or run:
-
-```powershell
-Get-Process streamlit,python -ErrorAction SilentlyContinue
-```
-
-Ollama may keep running separately because it is a local model service. That is normal. To stop the loaded model:
-
-```bash
-ollama stop llama3.2
-```
-
-On macOS with Homebrew services:
-
-```bash
-brew services stop ollama
-```
-
-## Data Used By The Project
-
-The project uses the IEEE-CIS Fraud Detection dataset. The dataset is expected to be stored in:
-
-```text
-ieee-fraud-detection/
-```
-
-Required for the demo:
-
-```text
-ieee-fraud-detection/train_transaction.csv
-```
-
-Used when available:
-
-```text
-ieee-fraud-detection/train_identity.csv
-```
-
-Optional files that may also exist in the folder:
-
-```text
-ieee-fraud-detection/test_transaction.csv
-ieee-fraud-detection/test_identity.csv
-ieee-fraud-detection/sample_submission.csv
-```
-
-The app loads `train_transaction.csv` and attempts to merge `train_identity.csv` using `TransactionID`. If the identity file is missing, the app still runs using only transaction data.
-
-## Main Transaction Fields
-
-The transaction file contains many anonymized features. The most useful fields for choosing a demo transaction are:
-
-| Field | Meaning | Why it matters in the demo |
-| --- | --- | --- |
-| `TransactionID` | Unique transaction identifier. | Used to identify the selected record in the UI and logs. |
-| `isFraud` | Ground truth label. `1` means fraud, `0` means legitimate. | Lets the demo compare the final decision against the dataset label. |
-| `TransactionDT` | Time delta from a reference point. It is not a real calendar timestamp. | Useful for ordering transactions, but not shown as a real date. |
-| `TransactionAmt` | Transaction amount. | Used heavily by Sentinel, Behavior, and Compliance agents. |
-| `ProductCD` | Product category code. | Used as a product risk signal. |
-| `card1` to `card6` | Anonymized card identifiers and card attributes. | Used for card grouping, display, and network risk analysis. |
-| `addr1`, `addr2` | Anonymized address-related fields. | Used as location-style context when available. |
-| `dist1`, `dist2` | Distance-related anonymized fields. | Large values can be treated as a risk signal. |
-| `P_emaildomain` | Purchaser email domain. | Used by Sentinel and Compliance. Disposable or unusual domains can increase risk. |
-| `R_emaildomain` | Recipient email domain. | Useful context when available. |
-| `C1` to `C14` | Anonymized counting features. | Can represent transaction count patterns. |
-| `D1` to `D15` | Anonymized time-difference features. | Can represent recency or timing patterns. |
-| `M1` to `M9` | Match flags. | Can indicate whether certain anonymized attributes match. |
-| `V1` to `V339` | Vesta engineered anonymized features. | High-dimensional fraud detection signals. These are not shown one by one in the UI because there are many of them. |
-
-## Identity Fields
-
-When `train_identity.csv` is available, it is merged into the transaction table.
-
-| Field | Meaning |
-| --- | --- |
-| `TransactionID` | Join key used to connect identity rows to transaction rows. |
-| `id_01` to `id_38` | Anonymized identity, account, browser, and device-related signals. |
-| `DeviceType` | Device category when available, such as desktop or mobile. |
-| `DeviceInfo` | Device detail string when available. |
-
-Identity fields help the graph feature step estimate how many devices are connected to a card.
-
-## Graph Features Added By The App
-
-After loading the data, the project creates simple card-level graph features using `card1`.
-
-| Generated feature | Meaning |
-| --- | --- |
-| `graph_fraud_rate` | Historical fraud rate for the selected card identifier inside the loaded sample. |
-| `graph_risk_score` | Card-level risk score derived from observed fraud rate. |
-| `card_txn_count` | Number of loaded transactions with the same card identifier. |
-| `card_device_count` | Number of unique devices observed for the card when device data exists. |
-
-These features are cached in:
-
-```text
-artifacts/graph_risk_scores.pkl
-```
-
-The cache is regenerated automatically if it does not exist.
-
-## Choosing A Transaction Record
-
-The UI gives three single-transaction options:
-
-| Option | Behavior |
-| --- | --- |
-| `Fraud` | Selects the first known fraud transaction in the loaded sample. |
-| `Legitimate` | Selects the first known non-fraud transaction in the loaded sample. |
-| `Custom` | Opens the sample browser so the user can inspect loaded rows before selecting one. |
-
-The `Custom` option is best when you want to understand the data before running the agents.
-
-Good demo records often have one or more of these traits:
-
-- High `TransactionAmt`.
-- `isFraud = 1`, if you want to demonstrate a known fraud case.
-- `isFraud = 0`, if you want to demonstrate a legitimate case.
-- Unusual or missing `P_emaildomain`.
-- Repeated card usage through `card1`.
-- Higher `graph_fraud_rate`.
-- Higher `card_device_count`.
-- Product codes that produce different behavior in the agents.
-
-The displayed sample index is the row position in the currently loaded sample. It is not the same thing as `TransactionID`.
-
-## Single Transaction Review
-
-Single mode runs one selected transaction through the full simulation.
-
-The screen is organized like this:
-
-1. Demo controls in the sidebar.
-2. Selected transaction summary.
-3. Data and agent guide.
-4. Analysis timeline.
-5. Agent evidence cards.
-6. Risk breakdown table.
-7. Auction section.
-8. Final decision.
-9. Runtime logs, if enabled.
-
-When the user clicks `Run Analysis`, the app runs the process in sequence. It does not calculate the auction or final decision before the agents finish.
-
-## Batch Transaction Review
-
-Batch mode lets the user select multiple rows from the loaded sample.
-
-The app runs each selected transaction sequentially. For each transaction, the result contains the same sections as single mode:
-
-- Analysis Timeline.
-- Agent Evidence.
-- Risk Breakdown.
-- Auction.
-- Final Decision.
-
-Batch mode also includes a summary table with:
-
-- Sample index.
-- Transaction ID.
-- True label.
-- Final action.
-- Risk score.
-- Fraud score.
-- Auction winner.
-- Latency.
-- Correctness against the dataset label.
-
-## Agent Workflow
-
-The fraud detection simulation uses four specialist agents, one auction coordinator, and one final decisioner.
-
-### Step 1: Sentinel Agent
-
-Agent name in the code:
-
-```text
-Sentinel
-```
-
-Purpose:
-
-Sentinel performs the first-pass transaction review. It looks at direct transaction signals that a fraud analyst would commonly inspect first.
-
-Signals:
-
-- `TransactionAmt`
-- `ProductCD`
-- `card1`
-- `P_emaildomain`
-- `dist1`
-
-Output:
-
-- Recommendation: `approve`, `review`, or `decline`.
-- Confidence.
-- Risk score.
-- Reasoning.
-- Key factors.
-- Auction bid.
-- Latency.
-
-Example dialog:
-
-```text
-Sentinel: The transaction amount is elevated and the distance field is unusual. I recommend REVIEW with medium confidence.
-```
-
-### Step 2: Network Analyzer
-
-Agent name in the code:
-
-```text
-NetworkAnalyzer
-```
-
-Shown in the app timeline as:
-
-```text
-Network
-```
-
-Purpose:
-
-Network Analyzer reviews card-level graph patterns. Instead of only looking at the selected transaction, it asks whether the card is connected to suspicious historical behavior in the loaded sample.
-
-Signals:
-
-- `graph_fraud_rate`
-- `graph_risk_score`
-- `card_txn_count`
-- `card_device_count`
-
-Output:
-
-- Recommendation.
-- Confidence.
-- Risk score.
-- Reasoning.
-- Key factors.
-- Auction bid.
-- Latency.
-
-Example dialog:
-
-```text
-Network Analyzer: This card has a higher observed fraud rate in the loaded sample, so I increase the risk and recommend REVIEW.
-```
-
-### Step 3: Behavior Analyst
-
-Agent name in the code:
-
-```text
-BehaviorAnalyst
-```
-
-Shown in the app timeline as:
-
-```text
-Behavior
-```
-
-Purpose:
-
-Behavior Analyst checks whether the amount and product pattern looks ordinary or suspicious.
-
-Signals:
-
-- `TransactionAmt`
-- `ProductCD`
-
-Output:
-
-- Recommendation.
-- Confidence.
-- Risk score.
-- Reasoning.
-- Key factors.
-- Auction bid.
-- Latency.
-
-Example dialog:
-
-```text
-Behavior Analyst: The amount is high for this product pattern. I recommend REVIEW because the behavior is not clearly safe or clearly fraudulent.
-```
-
-### Step 4: Compliance Officer
-
-Agent name in the code:
-
-```text
-ComplianceOfficer
-```
-
-Purpose:
-
-Compliance Officer checks policy and regulatory-style risk. This does not mean the demo performs real legal compliance. It simulates how a compliance-focused reviewer might flag high-value, unusual, or policy-sensitive transactions.
-
-Signals:
-
-- `TransactionAmt`
-- `P_emaildomain`
-- `addr1`
-- `ProductCD`
-
-Output:
-
-- Recommendation.
-- Confidence.
-- Risk score.
-- Reasoning.
-- Key factors.
-- Auction bid.
-- Latency.
-
-Example dialog:
-
-```text
-Compliance Officer: No major compliance threshold is triggered, so I recommend APPROVE from a policy perspective.
-```
-
-### Step 5: Auction Coordinator
-
-Component name in the code:
-
-```text
-AuctionCoordinator
-```
-
-Purpose:
-
-The auction coordinator combines the agents' evidence. Each agent has a bid based on its risk score and confidence:
-
-```text
-bid = risk_score * confidence
-```
-
-The auction identifies the strongest signal, counts all recommendations, computes a weighted average risk, and chooses an initial action.
-
-Important behavior:
-
-- The highest bid wins the auction.
-- The weighted risk uses all agents, not only the winner.
-- The vote distribution is kept for transparency.
-- If only one agent wants `DECLINE` and the other agents do not, the system can downgrade that result to `REVIEW` to avoid one aggressive agent deciding alone.
-
-Example dialog:
-
-```text
-Auction Coordinator: Network has the highest bid, but the full vote distribution is mixed. I choose REVIEW instead of an automatic DECLINE.
-```
-
-### Step 6: Decisioner
-
-Agent name in the code:
-
-```text
-Decisioner
-```
-
-Purpose:
-
-Decisioner runs last. It reads the auction output and all agent evidence, then creates the final explanation.
-
-Signals:
-
-- Auction winner.
-- Winning bid.
-- Weighted risk.
-- Agent votes.
-- Each agent's reasoning.
-- Each agent's key factors.
-
-Output:
-
-- Final justification.
-- Strongest factor.
-- Decision confidence: `high`, `medium`, or `low`.
-- Calibrated fraud score.
-- Fraud confidence.
-- Decisioner latency.
-
-Example dialog:
-
-```text
-Decisioner: The final action is REVIEW. The strongest factor is card-level network risk, but the agents do not fully agree, so manual review is the most responsible decision.
-```
-
-## Complete Simulation Dialog
-
-This is an example of how the full review should be understood. The exact wording can change because the LLM may generate different explanations.
-
-```text
-User: I selected sample index 812 and clicked Run Analysis.
-
-System: Loading the selected transaction and graph features.
-
-Sentinel: I reviewed amount, product, card, email, and distance. My recommendation is REVIEW.
-
-Network Analyzer: I reviewed the card's fraud rate, transaction count, and device count. My recommendation is DECLINE.
-
-Behavior Analyst: I reviewed the amount and product pattern. My recommendation is REVIEW.
-
-Compliance Officer: I reviewed policy-style risk signals. My recommendation is APPROVE.
-
-Auction Coordinator: I calculated each bid from risk and confidence. Network has the strongest bid, but the votes are mixed. The auction action is REVIEW.
-
-Decisioner: I reviewed all evidence after the auction. The final decision is REVIEW because the network signal is important, but the group does not have enough consensus for a confident decline.
-```
-
-## Understanding The Scores
-
-### Recommendation
-
-Each agent recommends one of:
-
-| Recommendation | Meaning |
-| --- | --- |
-| `approve` | The agent sees low enough risk. |
-| `review` | The agent sees uncertainty or moderate risk. |
-| `decline` | The agent sees high risk. |
-
-### Risk Score
-
-The risk score is a number from `0.0` to `1.0`.
-
-| Range | General interpretation |
-| --- | --- |
-| `0.00` to `0.30` | Lower risk. |
-| `0.31` to `0.60` | Mixed or moderate risk. |
-| `0.61` to `1.00` | Higher risk. |
-
-### Confidence
-
-Confidence is a number from `0.0` to `1.0`.
-
-It means how strongly the agent supports its own recommendation. A high risk score with low confidence should be interpreted more carefully than a high risk score with high confidence.
-
-### Bid
-
-The bid is used by the auction coordinator.
-
-```text
-bid = risk_score * confidence
-```
-
-A high bid means the agent sees risk and is confident about that risk.
-
-### Fraud Score
-
-The final fraud score is calculated by the Decisioner using:
-
-- Auction weighted risk.
-- Agent vote majority.
-- Auction winner risk.
-
-It is shown as a calibrated summary score for the final result.
-
-## Runtime Logs
-
-Enable `Show runtime logs` in the sidebar to see:
-
-- Startup logs.
-- Dataset loading messages.
-- Agent execution messages.
-- Captured model or fallback output.
-- Agent recommendation, risk, confidence, bid, latency, and reasoning.
-- Auction winner and vote distribution.
-- Final decisioner explanation.
-
-Logs can be downloaded from the app for debugging or presentation records.
-
-## Ollama And Fallback Behavior
-
-The agents are designed to use Ollama locally through:
-
-```text
-http://localhost:11434
-```
-
-Default model:
-
-```text
-llama3.2
-```
-
-If Ollama is not available or the model does not return valid JSON, the code uses local fallback heuristics so the demo can still continue. This makes the demo more reliable during presentations, but LLM explanations are better when Ollama is running correctly.
-
-## Troubleshooting
-
-### `ModuleNotFoundError: No module named 'numpy'`
-
-This means the active Python environment does not have the required dependencies.
-
-Fix it by running the bootstrap script again, or manually run:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Also make sure your IDE or terminal is using the project's virtual environment.
-
-### Streamlit is still available after pressing Ctrl+C
-
-Another Streamlit process is probably still running. Stop the remaining Python or Streamlit process from the terminal, Task Manager, or Activity Monitor.
-
-### Ollama is not running
-
-Start Ollama:
-
-```bash
-ollama serve
-```
-
-Then pull the model:
-
-```bash
-ollama pull llama3.2
-```
-
-### Port 8501 is already in use
-
-Run the app on a different port.
-
-macOS/Linux:
-
-```bash
-PORT=8502 ./bootstrap_and_run.sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-$env:PORT=8502
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+The Python environment runs the data checks, replay audits, and offline smoke workflow without Ollama. For LLM collection, install [Ollama](https://ollama.com), start its service, and download a model:
+
+```bash
+ollama serve
+```
+
+In a second terminal:
+
+```bash
+ollama pull qwen2.5:14b
+# For a separate backbone experiment:
+ollama pull llama3.1:8b
+```
+
+The research default is `qwen2.5:14b`, matching the primary backbone named in the manuscript. Hardware requirements depend on model quantization and context length; select a model that fits your machine and record that choice. The legacy UI defaults to `llama3.2` (`ollama pull llama3.2`).
+
+## Prepare the datasets
+
+The local data directory is **`datasets/`**. CSVs are excluded from Git because of their size and distribution terms. A fresh clone contains only `.gitkeep` to preserve the directory. Download the files yourself from the original sources; sign in to Kaggle and accept any applicable competition rules or dataset terms. Extract archives before copying files. Keep original filenames, including spaces in BAF variant names. Do not nest extracted files in extra subdirectories.
+
+| Dataset family | Download source | Files to place directly in `datasets/` |
+| --- | --- | --- |
+| IEEE-CIS | [IEEE-CIS Fraud Detection](https://www.kaggle.com/competitions/ieee-fraud-detection/data?select=train_transaction.csv) | `train_transaction.csv`, `train_identity.csv`, `test_identity.csv`, `sample_submission.csv` |
+| Sparkov | [Credit Card Transactions Fraud Detection](https://www.kaggle.com/datasets/kartik2112/fraud-detection?select=fraudTrain.csv) | `fraudTrain.csv`, `fraudTest.csv` |
+| PaySim | [Synthetic Financial Datasets for Fraud Detection](https://www.kaggle.com/datasets/ealaxi/paysim1) | `PS_20174392719_1491204439457_log.csv` |
+| BAF | [Bank Account Fraud Dataset Suite, NeurIPS 2022](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022/data) | `Base.csv`, `Variant I.csv`, `Variant II.csv`, `Variant III.csv`, `Variant IV.csv`, `Variant V.csv` |
+
+Expected layout:
+
+```text
+datasets/
+├── .gitkeep
+├── train_transaction.csv
+├── train_identity.csv
+├── test_identity.csv
+├── sample_submission.csv
+├── fraudTrain.csv
+├── fraudTest.csv
+├── PS_20174392719_1491204439457_log.csv
+├── Base.csv
+├── Variant I.csv
+├── Variant II.csv
+├── Variant III.csv
+├── Variant IV.csv
+└── Variant V.csv
+```
+
+Check all 13 requested files:
+
+```bash
+python -m ecofraud.research check-data
+```
+
+This reports presence per file and exits nonzero if any requested file is absent. Schema validation happens when each dataset is loaded. IEEE research uses labeled training transactions and optionally joins `train_identity.csv` by `TransactionID`; the identity join is validated as one-to-one. `test_identity.csv` and `sample_submission.csv` are included in the inventory but are **not evaluation data**: neither provides labeled test transactions. `test_transaction.csv` is not required by this artifact. Sparkov's `fraudTest.csv` can be selected with `--split test`; each invocation partitions its chosen source independently. BAF variants are separate experiments and are never concatenated with Base.
+
+## Run the research workflow
+
+### 1. Smoke check without model inference
+
+```bash
+python -m ecofraud.research collect --dataset ieee --rows 1000 --cases 5 --offline --output runs/ieee-smoke
+python -m ecofraud.research audit --run runs/ieee-smoke
+```
+
+Offline collection emits explicit `offline` records with zero confidence for available views. Missing views are marked `abstain`. All-abstaining fusion uses the recorded prior. These outputs test file formats and arithmetic, and must not be reported as model performance. Choose a **new output directory** for each collection; existing directories are rejected to prevent mixing runs.
+
+### 2. Collect local LLM outputs
+
+Examples for the four dataset families:
+
+```bash
+python -m ecofraud.research collect --dataset ieee --cases 100 --output runs/ieee-qwen-s42
+python -m ecofraud.research collect --dataset sparkov --cases 100 --output runs/sparkov-qwen-s42
+python -m ecofraud.research collect --dataset paysim --cases 100 --output runs/paysim-qwen-s42
+python -m ecofraud.research collect --dataset baf --variant Base.csv --cases 100 --output runs/baf-base-qwen-s42
+```
+
+For a variant, use `--variant "Variant I.csv"` through `"Variant V.csv"`. For Sparkov's separate test source, add `--split test` and use a new run directory. For backbone comparisons use `--model llama3.1:8b` with identical source, row limit, case count and seed. For inference seed experiments vary `--seed` and keep `--sample-seed` fixed (default `42`) to preserve case selection.
+
+Defaults: inference and sampling seeds `42`, temperature `0.1`, maximum generation length `800` tokens, local endpoint `http://localhost:11434`, request timeout `180` seconds. All are configurable; see `python -m ecofraud.research collect --help`. Collection uses one common prompt template across datasets and no heuristic fallback. Model errors, malformed schemas and invalid numeric outputs are logged as `failed` with zero confidence. Raw responses and completion stop reasons are retained when returned.
+
+`--cases` is the maximum number sampled **per partition**, not total. The default reads the complete source CSV into memory, computes history, then selects cases. Use `--rows N` for a bounded development run; it reads a file prefix before sorting and **does not** represent a random sample of the full dataset. Full IEEE loads and identity merging require substantial RAM. Collection is sequential and can take a long time on a local model.
+
+### 3. Replay the audit
+
+```bash
+python -m ecofraud.research audit --run runs/ieee-qwen-s42
+```
+
+Replay performs no new LLM calls. Each run directory contains:
+
+| Artifact | Contents |
+| --- | --- |
+| `manifest.json` | Source SHA-256 (and IEEE identity hash when used), dataset/source, row count, split boundaries, sampling description, prior, prompt and its hash, model inventory/digests returned by Ollama, decoding settings, seed, Git revision/dirty state, Python/package versions and run mode |
+| `outputs.jsonl` | Case ID, original source row, chronology, split, label, four ordered agent outputs, serialized evidence, status, raw response, and latency |
+| `audit.json` | Game and estimator settings, calibration maps/status, predictive metrics, audit results and pending checks |
+| `attributions.jsonl` | Per-test-case signed exact Shapley vector, unanchored LOO diagnostics, frozen anchor weight and unanchored fusion score |
+
+Collection creates the manifest/cache; audit creates or replaces its two derived reports. Run directories are ignored by Git. Archive the exact code revision and environment with the run outputs when preparing a public artifact; caches can contain data-derived evidence and should be reviewed against source terms before redistribution. The SHA-256 checks link reports to their precise cache and manifest.
+
+### 4. Compare inference seeds or backbones
+
+Collect another run with the same dataset, sample seed, row limit and case count, changing only the intended inference setting. Audit both runs, then:
+
+```bash
+python -m ecofraud.research compare --runs runs/ieee-qwen-s42 runs/ieee-llama-s42 --output runs/backbone-comparison.json
+```
+
+The comparison rejects mismatched data hashes, prompts, chronology, case IDs, labels or anchor policy, and checks that audits reference current caches. It reports pairwise rank/top-magnitude agreement, attribution dispersion, performance and elicitation. Inspect the recorded configurations to verify that only the intended factors differ. No inference seed or backbone results are claimed until these collections have run.
+
+## Experimental specification
+
+### Dataset views and chronology
+
+| Family | Label | Chronological key | Entity history key | Evidence notes |
+| --- | --- | --- | --- | --- |
+| IEEE-CIS | `isFraud` | `TransactionDT` | `card1` | Amount/product/distance, preceding card history, available device/email/address fields |
+| Sparkov | `is_fraud` | `trans_date_trans_time` | `cc_num` | Amount/category/merchant/geography, preceding card history, selected demographic fields |
+| PaySim | `isFraud` | `step` | `nameOrig` | Amount/type and pre-transaction balances; identity/compliance view abstains |
+| BAF | `fraud_bool` | `month` | Unavailable | Application/payment/identity signals; network and historical behavior views abstain |
+
+Adapters whitelist evidence fields: targets, source identifiers, PaySim post-transaction balances and `isFlaggedFraud` are excluded from prompts. Entity counts, historical mean amounts and device counts use preceding rows only and no fraud labels. Source row order breaks ties for history; equal timestamps can therefore have ordered history within a timestamp. This is an explicit row-order assumption, especially relevant to BAF months and PaySim steps, rather than a claim of finer timestamp resolution.
+
+Rows are sorted chronologically and partitioned approximately 60% training, 20% calibration, 20% test. Boundaries are chosen near the target fractions while keeping equal timestamps together and reserving at least one complete time block for each partition. Too few distinct times cause a clear error; increase `--rows` or omit it. Training supplies the prior and historical context; no supervised agent model is trained. Natural prevalence is retained in the loaded rows; cases are sampled uniformly without replacement within each partition, without class enrichment or prevalence reweighting. Report loaded and sampled prevalence separately. These choices provide a new documented protocol and do not recreate the manuscript's earlier enriched evaluation sets.
+
+A missing entity or no preceding history yields absent relational/behavioral views. BAF has no persistent entity ID in this adapter: it does not manufacture one by grouping demographic attributes. First observations and unavailable views have confidence zero and no generated rationale. Device counts are historical counts, not a learned graph or k-nearest-neighbor model.
+
+### Fusion, games and attribution
+
+For risks `r_i` and asserted confidences `c_i`, the system fusion is:
+
+```text
+S = sum(c_i * r_i) / sum(c_i)
+```
+
+The implemented all-abstaining system policy is `S = prior`. The prior is the fraud prevalence of the training partition of the loaded source, not a hardcoded manuscript percentage.
+
+The prior-anchored coalition game is:
+
+```text
+v(C) = (c0 * prior + sum_{i in C}(c_i * r_i)) / (c0 + sum_{i in C}(c_i))
+v(empty) = prior
+sum_i Shapley_i = v(all agents) - prior
+```
+
+`c0` is the per-case mean confidence of the original four agents, floored at `1e-6` (configurable with `audit --min-weight`). It is frozen across coalitions and synthetic-player controls. The audit compares `0.25*c0`, `c0`, and `2*c0`; it also compares naive and fixed-denominator additive games. **Naive policy:** every zero-denominator coalition, including the empty coalition, is mapped to the prior, and its undefined count is reported. The anchored full-coalition value differs from the unanchored system score; they are not interchangeable.
+
+Exact Shapley uses all 16 coalitions for the original four agents. Signed values describe movement relative to the prior; top-magnitude comparisons use `argmax(abs(phi))`, with ties resolved by fixed agent order. Spearman correlations use average ranks, with constant-vector cases reported as undefined. LOO uses the paper's unanchored closed form and is null if the remaining total confidence is zero. Attribution measures influence on a frozen score; it does not establish predictive usefulness, causal responsibility, or rationale faithfulness.
+
+### Audit coverage
+
+| Family | Implemented checks | Scope / pending work |
+| --- | --- | --- |
+| A — Specification | Anchor-weight sensitivity; naive/additive game comparison; per-agent isotonic calibration on recorded calibration cases; test AUROC, average precision, Brier score and 10-bin ECE; training-prior versus sampled-test-prior sensitivity | Calibration requires valid outputs, both label classes and nonconstant risks; unfitted maps are explicitly reported. No claim that calibration necessarily improves metrics. |
+| B — Controls | Cross-case permutation of one agent's risk/confidence pairs; exactly zero and vanishing-confidence injected players; label shuffle with frozen-game invariance | Label-shuffle performance approaches chance in expectation, not necessarily in one finite shuffle. Scrambled-evidence utility collection is pending. |
+| C — Stability | Permutation sampling with replacement at 2–96 draws, five estimator seeds, exact comparison; repeated subsample attribution shares | Estimator seed results are separate from inference seed stability. Use separate collection seeds and the matched-cache comparison below; independent inference reruns remain unmeasured until collected. |
+| D — Elicitation | Distinct risk/confidence counts for valid calls; failed-call rates; abstention/offline counts; standalone performance versus attribution share; confidence versus `-abs(risk-label)` Spearman | Failure rate includes transport and schema errors, not only JSON parsing. Degenerate/one-class samples can make metrics undefined. |
+| E — Backbone | Model-selectable collection and separately auditable caches | The `compare` command verifies matched source/split/prompt/case provenance and reports pairwise attribution stability, dispersion, performance and elicitation. Actual model comparisons require fresh collection. |
+
+Before paper submission, collect and archive real model outputs for the intended sampling plan, inspect failure/abstention rates, complete matched-case inference seed/backbone experiments, assess uncertainty and class-prevalence effects, and regenerate manuscript tables from verified outputs. The manuscript also labels BAF provisional and contains bibliography verification placeholders; those are manuscript tasks, not resolved by software smoke tests. No reported manuscript percentages are asserted as outcomes of this implementation.
+
+## Interactive auction demonstration
+
+```bash
+ollama pull llama3.2
+streamlit run streamlit_app.py
+```
+
+Open `http://localhost:8501`. Select IEEE-CIS, Sparkov, PaySim, or BAF in the sidebar; BAF also offers Base and all five variants. Choose a sample size and a single transaction or batch. The UI displays specialist evidence, auction coordination, and a final explanation. A small prefix may contain no fraudulent cases.
+
+This is the legacy demonstration: its prompts, heuristic fallback, auction decision and Decisioner score differ from the research protocol. BAF's unavailable amount is represented by a zero placeholder for legacy compatibility, and native monetary units differ across datasets. Do not use its displayed scores/correctness as the paper's evaluation. `graph_fraud_rate` is retained only as a legacy field name for a **label-free historical amount-deviation proxy**, not a measured fraud rate. Old pickle graph caches are no longer read.
+
+Optional bootstrap launchers remain available:
+
+```bash
+./bootstrap_and_run.sh
+```
+
+```powershell
 .\bootstrap_and_run.ps1
 ```
 
-Then open:
+Windows also supports `bootstrap_and_run.bat`. Bootstrap checks the default IEEE transaction file and may install Python dependencies, Ollama and `llama3.2`; use manual setup for research runs. Stop Streamlit with `Ctrl+C`. Console demos remain available through `python LLM_NATIVE_KDD_READY_COMPLETE.py` and `python demo_presentation.py`.
+
+## Verification and repository map
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q ecofraud streamlit_app.py LLM_NATIVE_KDD_READY_COMPLETE.py demo_presentation.py
+python -m ecofraud.research check-data
+```
+
+See [the validation record](docs/VALIDATION.md) for executed checks and their limits. Tests cover Shapley efficiency, abstention/null-player behavior, vanishing confidence, the naive undefined-coalition policy, LOO algebra, reproducible permutation estimation, invalid numeric outputs, label/future-row leakage prevention, and structural missingness.
 
 ```text
-http://localhost:8502
+ecofraud/data.py          Dataset schemas, historical features and evidence whitelists
+ecofraud/attribution.py   Coalition games, exact/MC Shapley and LOO
+ecofraud/research.py      Data inventory, collection, provenance and replay CLI
+tests/                   Mathematical and adapter regression tests
+streamlit_app.py         Interactive legacy auction demo
+LLM_NATIVE_KDD_READY_COMPLETE.py  Legacy agent engine and compatibility dataset class
+demo_presentation.py     Console presentation
+docs/workflow-diagram.svg Publication-oriented vector architecture figure
+datasets/                Local CSVs (ignored; .gitkeep tracked)
+runs/                    Generated experiment artifacts (ignored)
 ```
 
-### Dataset file is missing
+Dependencies in `requirements.txt` specify minimum versions, not a locked environment. Each collection records installed versions. Freeze the tested environment for an archival release with `python -m pip freeze > environment-lock.txt`; retain that file with the associated outputs.
 
-Make sure this file exists:
+## Troubleshooting
 
-```text
-ieee-fraud-detection/train_transaction.csv
-```
+- **Missing CSV:** extract the original download into `datasets/`, preserve filenames, then rerun `check-data`. Use `--data-dir` for another local directory.
+- **Missing Python module:** activate `.venv` and run `python -m pip install -r requirements.txt`.
+- **Ollama connection/model error:** start the service, pull the requested model and inspect cached `failed` records. Transport failures are never silently replaced by heuristic research outputs.
+- **Insufficient chronological partitions:** remove the development row cap or increase it until at least three chronological blocks exist.
+- **AUROC/AUPRC null or calibration unfitted:** inspect class counts and valid outputs; increase the sample under a declared protocol. A one-class sample cannot estimate ranking performance.
+- **Output directory already exists:** choose a unique run name. Avoid mixing datasets, variants, backbones or sampling plans in one cache.
+- **Out of memory:** use `--rows` for development and a sufficiently provisioned machine for complete-source experiments. The loader is not an out-of-core full-data pipeline.
 
-The identity file is useful but optional:
+## Citation and use
 
-```text
-ieee-fraud-detection/train_identity.csv
-```
-
-### Windows script is blocked
-
-Use the batch launcher:
-
-```bat
-bootstrap_and_run.bat
-```
-
-It runs the PowerShell script with an execution policy override for this launch.
-
-## Recommended Demo Script
-
-Use this flow when presenting the project:
-
-1. Start the app with the bootstrap script.
-2. Open `http://localhost:8501`.
-3. Keep the sample size at `1000` for a fast first demo.
-4. Open the guide section and explain the data fields.
-5. Choose `Fraud` and run a single analysis.
-6. Walk through the timeline from Sentinel to Decisioner.
-7. Open Agent Evidence and compare each agent's reasoning.
-8. Explain the Risk Breakdown table.
-9. Explain why the Auction happens before the Final Decision.
-10. Show the Final Decision and compare it with the dataset label.
-11. Switch to `Custom` and browse the loaded sample.
-12. Select a different transaction and run again.
-13. Switch to `Batch` mode and run multiple selected transactions.
-
-## Expected User Learning Outcome
-
-After using the demo, a user should understand:
-
-- What data fields are available in the IEEE-CIS transaction sample.
-- How to choose a transaction record for review.
-- What each agent is responsible for.
-- Why different agents may disagree.
-- How risk, confidence, and bid are connected.
-- How the auction combines evidence.
-- Why the final decision is rendered last.
-- How to read the final action, fraud score, and justification.
-
-## Limitations
-
-- The data is anonymized, so many fields do not have real-world names.
-- The graph features are simple card-level summaries, not a full production graph model.
-- The local LLM can produce variable wording.
-- Fallback heuristics are used when Ollama is unavailable or produces invalid JSON.
-- The LightGBM baseline in the console script is optional and may be unavailable if LightGBM is not installed.
-- The Streamlit demo is built for explanation and presentation, not production fraud operations.
-
-## Privacy And Local Execution
-
-The main analysis runs locally. The app uses local files and local Ollama inference. During first setup, the bootstrap script may contact package repositories, installer sources, and Ollama model downloads. After dependencies and the model are installed, the fraud review itself does not require sending transaction data to an external LLM API.
+Cite the manuscript by its title and authors above and identify the code revision and run manifest used. Publication metadata in the manuscript is a draft placeholder; no DOI or acceptance status is claimed. Data remains subject to its original source terms. This repository currently has no software license grant; obtain author permission before redistribution beyond applicable rights. Analyses are research outputs and are not validated production fraud decisions.

@@ -17,8 +17,7 @@ import sys
 import time
 import os
 
-# Add your project path
-sys.path.append('C:\EcoFraud')    
+# Imports resolve from this script's directory.
 
 # ANSI color codes for terminal output
 class Colors:

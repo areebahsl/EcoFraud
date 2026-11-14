@@ -4,6 +4,13 @@ __pycache__/
 *.cpython-*.pyc
 .Python
 
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+.aws/
+
 .streamlit/
 .ollama-server.log
 .ollama-server.err.log
@@ -12,3 +19,8 @@ artifacts/
 .DS_Store
 .idea/
 ieee-fraud-detection/*.csv
+datasets/*
+!datasets/.gitkeep
+
+runs/
+.pytest_cache/

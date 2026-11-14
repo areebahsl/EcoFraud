@@ -120,8 +120,8 @@ function Ensure-ProjectFiles {
     if (-not (Test-Path "requirements.txt")) {
         Stop-WithError "requirements.txt not found."
     }
-    if (-not (Test-Path "ieee-fraud-detection\train_transaction.csv")) {
-        Stop-WithError "Dataset file ieee-fraud-detection\train_transaction.csv is missing. Put the IEEE-CIS CSV files in ieee-fraud-detection\, then rerun."
+    if (-not (Test-Path "datasets\train_transaction.csv")) {
+        Stop-WithError "Dataset file datasets\train_transaction.csv is missing. Put the IEEE-CIS CSV files in datasets\, then rerun."
     }
 }
 

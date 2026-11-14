@@ -1,25 +1,8 @@
-"""
-LLM-Native EcoFraud: COMPLETE KDD-READY SYSTEM
-================================================
-FREE Local Multi-Agent Fraud Detection for IEEE-CIS Dataset
-
-COMPLETE IMPLEMENTATION WITH:
-- 5 Full LLM Agents (Sentinel, Network, Behavior, Compliance, Decisioner)
-- Economic Auction Coordination
-- k-NN Graph Evidence Integration  
-- Baseline Comparison (LightGBM)
-- Full Evaluation Pipeline
-- Production-Ready Code
-
-Author: Areebah Shakeel
-For: KDD 2026 Software Track Submission
-Dataset: IEEE-CIS Fraud Detection (590K transactions)
-"""
+"""EcoFraud legacy auction demonstration. Paper experiments: python -m ecofraud.research."""
 
 import json
 import time
 import os
-import pickle
 import numpy as np
 import pandas as pd
 from typing import Dict, Any, Optional, List, Tuple
@@ -112,111 +95,14 @@ class AgentEvidence:
 
 
 # =============================================================================
-# IEEE-CIS Dataset with k-NN Graph Features
+# Dataset adapter with label-free historical features
 # =============================================================================
 
-class IEEECISDataset:
-    """Load IEEE-CIS dataset with graph features"""
-    
-    def __init__(self, data_dir: str = None):
-        if data_dir is None:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            data_dir = os.path.join(base_dir, "ieee-fraud-detection")
-        self.data_dir = data_dir
-        self.transactions = None
-        self.identity = None
-        self.merged = None
-        self.graph_features = None  # k-NN graph risk scores
-    
-    def load(self, sample_size: int = None):
-        """Load dataset"""
-        print(f"Loading IEEE-CIS dataset from {self.data_dir}...")
-        
-        # Load transactions
-        txn_path = os.path.join(self.data_dir, "train_transaction.csv")
-        self.transactions = pd.read_csv(txn_path, nrows=sample_size)
-        print(f"  ✓ Loaded {len(self.transactions):,} transactions")
-        
-        # Load identity
-        try:
-            identity_path = os.path.join(self.data_dir, "train_identity.csv")
-            self.identity = pd.read_csv(identity_path)
-            self.merged = self.transactions.merge(self.identity, on='TransactionID', how='left')
-            print(f"  ✓ Merged with identity: {len(self.merged):,} rows")
-        except FileNotFoundError:
-            print("  ⚠️  Identity file not found")
-            self.merged = self.transactions
-        
-        # Load or compute graph features
-        self._load_graph_features()
-        
-        return self.merged
-    
-    def _load_graph_features(self):
-        """Load precomputed graph features or create simple ones"""
-        graph_path = "artifacts/graph_risk_scores.pkl"
-        
-        if os.path.exists(graph_path):
-            with open(graph_path, 'rb') as f:
-                self.graph_features = pickle.load(f)
-            print(f"  ✓ Loaded graph features for {len(self.graph_features):,} cards")
-        else:
-            # Create simple graph features on-the-fly
-            print("  → Computing simple graph features...")
-            self.graph_features = self._compute_simple_graph_features()
-            
-            # Save for next time
-            os.makedirs("artifacts", exist_ok=True)
-            with open(graph_path, 'wb') as f:
-                pickle.dump(self.graph_features, f)
-            print(f"  ✓ Saved graph features to {graph_path}")
-    
-    def _compute_simple_graph_features(self) -> Dict[int, Dict]:
-        """Compute simple card-level risk scores"""
-        features = {}
-        
-        # Group by card1 (main card identifier)
-        card_groups = self.merged.groupby('card1')
-        
-        for card, group in card_groups:
-            features[int(card)] = {
-                'fraud_rate': group['isFraud'].mean() if 'isFraud' in group else 0.5,
-                'transaction_count': len(group),
-                'avg_amount': group['TransactionAmt'].mean(),
-                'device_count': group['DeviceInfo'].nunique() if 'DeviceInfo' in group else 1,
-                'risk_score': group['isFraud'].mean() if 'isFraud' in group else 0.5
-            }
-        
-        return features
-    
-    def get_transaction(self, idx: int) -> Dict[str, Any]:
-        """Get transaction with graph features"""
-        row = self.merged.iloc[idx]
-        
-        # Convert to dict
-        txn_dict = {}
-        for col, val in row.items():
-            if pd.isna(val):
-                txn_dict[col] = None
-            elif isinstance(val, (np.integer, np.floating)):
-                txn_dict[col] = float(val) if isinstance(val, np.floating) else int(val)
-            else:
-                txn_dict[col] = val
-        
-        # Add graph features
-        card = int(row.get('card1', 0))
-        if card in self.graph_features:
-            txn_dict['graph_fraud_rate'] = self.graph_features[card]['fraud_rate']
-            txn_dict['graph_risk_score'] = self.graph_features[card]['risk_score']
-            txn_dict['card_txn_count'] = self.graph_features[card]['transaction_count']
-            txn_dict['card_device_count'] = self.graph_features[card]['device_count']
-        else:
-            txn_dict['graph_fraud_rate'] = 0.5
-            txn_dict['graph_risk_score'] = 0.5
-            txn_dict['card_txn_count'] = 1
-            txn_dict['card_device_count'] = 1
-        
-        return txn_dict
+from ecofraud.data import FraudDataset
+
+
+class IEEECISDataset(FraudDataset):
+    """Backward-compatible name for the multi-dataset adapter."""
 
 
 # =============================================================================
@@ -377,12 +263,12 @@ class NetworkAgent(LLMAgentBase):
         
         prompt = f"""Analyze network fraud risk:
 
-Card fraud rate: {graph_fraud_rate:.2%} (from historical transactions)
+Historical amount-deviation proxy: {graph_fraud_rate:.2%} (label-free; not a fraud probability)
 Card transaction count: {card_txn_count}
 Device count for card: {device_count}
 
 Fraud ring indicators:
-- High historical fraud rate (>30%)
+- Large historical amount deviation (>30%)
 - Many devices for one card (>5)
 - Card used in known fraud network
 
@@ -399,7 +285,7 @@ Output JSON:
                 "recommendation": "decline" if risk > 0.7 else ("review" if risk > 0.4 else "approve"),
                 "confidence": 0.7,
                 "risk_score": risk,
-                "reasoning": f"Graph fraud rate: {graph_fraud_rate:.2%}",
+                "reasoning": f"Historical amount-deviation proxy: {graph_fraud_rate:.2%}",
                 "key_factors": ["graph_fraud_rate"]
             }
         
@@ -608,10 +494,10 @@ class LightGBMBaseline:
 
 class CompleteLLMNativeEcoFraud:
     """
-    COMPLETE KDD-Ready System
+    Legacy auction demonstration
     - 5 LLM Agents (Sentinel, Network, Behavior, + simple Compliance/Decisioner)
     - Economic auction coordination
-    - k-NN graph features
+    - Historical entity features
     - LightGBM baseline comparison
     """
     
@@ -783,7 +669,7 @@ class CompleteLLMNativeEcoFraud:
 
 def run_demo():
     print("\n" + "="*80)
-    print("🚀 COMPLETE KDD-READY LLM-NATIVE ECOFRAUD DEMO")
+    print("🚀 ECOFRAUD AUCTION DEMONSTRATION")
     print("Multi-Agent + Auction + Graph + Baseline")
     print("="*80 + "\n")
     
@@ -848,15 +734,9 @@ def run_demo():
         print(f"  Avg Latency: {stats['baseline']['avg_latency_ms']:.0f}ms")
     
     print(f"\n{'='*80}")
-    print("✅ Demo complete! This is KDD-ready.")
+    print("✅ Demo complete. Use the research CLI for attribution experiments.")
     print(f"{'='*80}\n")
-"""
-ADD THESE TWO AGENT CLASSES TO YOUR LLM_NATIVE_KDD_READY.py
-============================================================
 
-Copy everything below and paste it into your LLM_NATIVE_KDD_READY.py file
-AFTER the BehaviorAgent class definition.
-"""
 
 # =============================================================================
 # AGENT 4: Compliance Officer (Regulatory Checks)
@@ -969,7 +849,7 @@ class DecisionerAgent(LLMAgentBase):
     """
     Analyzes the collective agent evidence and provides final risk justification.
     This agent provides meta-reasoning over all other agent outputs,
-    and produces a calibrated fraud_score ∈ [0,1].
+    and produces a heuristic fraud_score ∈ [0,1].
     """
 
     def __init__(self, model: str = "llama3.2"):
@@ -981,7 +861,7 @@ class DecisionerAgent(LLMAgentBase):
 
     def _compute_fraud_score(self, decision: Dict) -> float:
         """
-        Compute a calibrated fraud score in [0, 1] from auction output.
+        Compute a heuristic fraud score in [0, 1] from auction output.
 
         Uses:
         - auction avg risk_score (already weighted by confidence)
@@ -1047,7 +927,7 @@ class DecisionerAgent(LLMAgentBase):
 
         # Compute numeric fraud_score & numeric confidence
         fraud_score = self._compute_fraud_score(decision)
-        fraud_confidence = 1.0 - abs(fraud_score - 0.5) * 2.0  # farther from 0.5 → higher confidence
+        fraud_confidence = abs(fraud_score - 0.5) * 2.0  # farther from 0.5 → higher confidence
         fraud_confidence = max(0.0, min(1.0, fraud_confidence))
 
         # Format evidence for LLM
@@ -1073,7 +953,7 @@ Synthesize evidence from all agents and provide final justification.
 
 --- TRANSACTION DECISION SUMMARY ---
 Final Action: {action} (Auction Weighted Risk: {avg_risk:.2%})
-Calibrated Fraud Score: {fraud_score:.2%}
+Heuristic Fraud Score: {fraud_score:.2%}
 Auction Winner: {auction_winner}
 Agent Votes: {agent_votes}
 

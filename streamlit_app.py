@@ -8,6 +8,8 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+from ecofraud.data import BAF_FILES
+
 from LLM_NATIVE_KDD_READY_COMPLETE import CompleteLLMNativeEcoFraud, IEEECISDataset
 
 
@@ -301,10 +303,10 @@ def scroll_to_bottom_once():
 
 
 @st.cache_resource(show_spinner=False)
-def load_resources(sample_size: int) -> Tuple[IEEECISDataset, pd.DataFrame, CompleteLLMNativeEcoFraud, str]:
+def load_resources(sample_size: int, dataset_name: str = "ieee", variant: str = "Base.csv") -> Tuple[IEEECISDataset, pd.DataFrame, CompleteLLMNativeEcoFraud, str]:
     logs = io.StringIO()
     with contextlib.redirect_stdout(logs):
-        dataset = IEEECISDataset()
+        dataset = IEEECISDataset(dataset=dataset_name, variant=variant)
         data = dataset.load(sample_size=sample_size)
         system = CompleteLLMNativeEcoFraud(model="llama3.2", enable_baseline=False)
     return dataset, data, system, logs.getvalue()
@@ -368,7 +370,7 @@ def render_project_guide(data: pd.DataFrame):
         with overview_tab:
             st.markdown(
                 """
-                This demo reviews one IEEE-CIS transaction at a time. The app loads a sample of
+                This demo reviews transactions from the selected dataset. The app loads a sample of
                 transactions, enriches each selected transaction with simple card-level graph
                 features, runs four specialist fraud agents, combines their outputs with an
                 auction coordinator, then asks the decisioner to summarize the final result.
@@ -401,12 +403,12 @@ def render_project_guide(data: pd.DataFrame):
                         },
                         {
                             "Field": "TransactionAmt",
-                            "Meaning": "Transaction amount in dollars.",
+                            "Meaning": "Native amount units; unavailable for BAF (demo placeholder: zero).",
                             "Used by": "Sentinel, Behavior, Compliance",
                         },
                         {
                             "Field": "ProductCD",
-                            "Meaning": "Product category code from the IEEE-CIS dataset.",
+                            "Meaning": "Native product, category or payment type.",
                             "Used by": "Sentinel and Behavior",
                         },
                         {
@@ -441,15 +443,15 @@ def render_project_guide(data: pd.DataFrame):
                     [
                         {
                             "Feature": "graph_fraud_rate",
-                            "Meaning": "Historical fraud rate for the selected card identifier in the loaded sample.",
+                            "Meaning": "Historical amount-deviation proxy for the selected card identifier in the loaded sample.",
                         },
                         {
                             "Feature": "graph_risk_score",
-                            "Meaning": "Card-level risk score derived from observed fraud rate.",
+                            "Meaning": "Label-free amount-deviation proxy using strictly preceding rows.",
                         },
                         {
                             "Feature": "card_txn_count",
-                            "Meaning": "Number of loaded transactions sharing the same card identifier.",
+                            "Meaning": "Number of strictly preceding rows for the entity.",
                         },
                         {
                             "Feature": "card_device_count",
@@ -473,7 +475,7 @@ def render_project_guide(data: pd.DataFrame):
                         {
                             "Agent": "Network",
                             "Role": "Card and graph pattern review.",
-                            "Signals": "Card fraud rate, card usage count, device count.",
+                            "Signals": "Historical amount deviation, prior entity usage and device counts.",
                         },
                         {
                             "Agent": "Behavior",
@@ -1177,7 +1179,7 @@ st.markdown(
     <div class="topbar">
         <div class="eyebrow">EcoFraud Multi-Agent Fraud Detection</div>
         <h1 style="margin: 0;">Live Transaction Review</h1>
-        <div class="subtitle">Run a modern UI demo over the IEEE-CIS sample with agent evidence, auction coordination, and a final decision.</div>
+        <div class="subtitle">Run a modern UI demo over a selected dataset sample with agent evidence, auction coordination, and a final decision.</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -1186,6 +1188,9 @@ st.markdown(
 
 with st.sidebar:
     st.header("Demo Controls")
+    dataset_name = st.selectbox("Dataset", ["ieee", "sparkov", "paysim", "baf"])
+    variant = st.selectbox("BAF file", BAF_FILES) if dataset_name == "baf" else "Base.csv"
+    st.caption("Auction demonstration. Use the research CLI for paper attribution experiments. Missing amounts are displayed as zero; native units differ across datasets.")
     sample_size = st.slider("Loaded sample size", 100, 5000, 1000, step=100)
     analysis_mode = st.segmented_control(
         "Analysis mode",
@@ -1203,7 +1208,11 @@ with st.sidebar:
 
 
 with st.spinner("Loading dataset and agents..."):
-    dataset, data, system, load_logs = load_resources(sample_size)
+    try:
+        dataset, data, system, load_logs = load_resources(sample_size, dataset_name, variant)
+    except (FileNotFoundError, ValueError) as exc:
+        st.error(str(exc))
+        st.stop()
 
 
 default_idx = find_default_index(data, mode)

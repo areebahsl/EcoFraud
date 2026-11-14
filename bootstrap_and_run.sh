@@ -122,8 +122,8 @@ ensure_project_files() {
   [ -f "LLM_NATIVE_KDD_READY_COMPLETE.py" ] || fail "LLM_NATIVE_KDD_READY_COMPLETE.py not found."
   [ -f "requirements.txt" ] || fail "requirements.txt not found."
 
-  if [ ! -f "ieee-fraud-detection/train_transaction.csv" ]; then
-    fail "Dataset file ieee-fraud-detection/train_transaction.csv is missing. Put the IEEE-CIS CSV files in ieee-fraud-detection/, then rerun."
+  if [ ! -f "datasets/train_transaction.csv" ]; then
+    fail "Dataset file datasets/train_transaction.csv is missing. Put the IEEE-CIS CSV files in datasets/, then rerun."
   fi
 }
 
